@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    cat <<'EOF'
+beast2-package-manager - manage persistent optional BEAST 2 packages
+
+Usage:
+  beast2-package-manager -list
+  beast2-package-manager -add NAME [-version VERSION]
+  beast2-package-manager -del NAME [-version VERSION]
+  beast2-package-manager --help
+
+The -list operation needs network access but no writable package root.
+Add/delete operations require a host directory mounted at /package-install.
+With taf-beast2, set TAFFISH_BEAST2_PACKAGE_INSTALL_ROOT to that directory.
+
+For reproducibility, prefer an explicit -version when installing. Packages
+come from upstream-configured repositories and have their own licenses.
+EOF
+}
+
+case "${1:-}" in -h|--help|'') usage; exit 0 ;; esac
+
+mutation=false
+for argument in "$@"; do
+    case "$argument" in -add|-del|-update|-updatenow) mutation=true ;; esac
+done
+
+if [ "$mutation" = true ]; then
+    [ -d /package-install ] || {
+        echo 'beast2-package-manager: /package-install is not mounted; set TAFFISH_BEAST2_PACKAGE_INSTALL_ROOT' >&2
+        exit 2
+    }
+    [ -w /package-install ] || {
+        echo 'beast2-package-manager: /package-install is not writable' >&2
+        exit 2
+    }
+    case " $* " in
+        *' -dir '*)
+            echo 'beast2-package-manager: do not pass -dir; the persistent directory is fixed at /package-install' >&2
+            exit 2
+            ;;
+    esac
+    exec packagemanager -dir /package-install "$@"
+fi
+
+exec packagemanager "$@"

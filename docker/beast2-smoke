@@ -1,0 +1,281 @@
+#!/bin/sh
+set -eu
+
+mode="${1:-}"
+
+buildtime() {
+    command -v beast >/dev/null
+    command -v beast2-gui >/dev/null
+    command -v beast2-package-manager >/dev/null
+    command -v java >/dev/null
+    grep -F 'name="BEAST.base" version="2.7.8"' /opt/beast2/lib/packages/BEAST.base.version.xml >/dev/null
+    grep -F "name='BEAST.app' version='2.7.8'" /opt/beast2/lib/packages/BEAST.app.version.xml >/dev/null
+    grep -E '^JAVA_VERSION="17\.[0-9.]+"$' /opt/beast2/jre/release >/dev/null
+    grep -Fx 'OS_NAME="Linux"' /opt/beast2/jre/release >/dev/null
+    test -s /opt/beagle/libhmsbeagle-jni.so
+    test -s /opt/beast2/lib/DensiTree.jar
+    test -s /opt/beast2/LICENSE.txt
+    test -s /opt/beast2/lib/packages/BEAST.base.src.jar
+    test -s /opt/beast2/lib/packages/BEAST.app.src.jar
+    beast2-gui --help | grep -F 'BEAST 2 desktop application through noVNC' >/dev/null
+    beast2-package-manager --help | grep -F 'persistent optional BEAST 2 packages' >/dev/null
+}
+
+identity() {
+    command -v beast >/dev/null
+    command -v beast2-gui >/dev/null
+    command -v beast2-package-manager >/dev/null
+    command -v java >/dev/null
+    test -s /opt/beast2/lib/packages/BEAST.base.version.xml
+    test -s /opt/beast2/lib/packages/BEAST.app.version.xml
+    test -s /opt/beagle/libhmsbeagle-jni.so
+    for command in beauti treeannotator logcombiner loganalyser densitree applauncher packagemanager; do command -v "$command" >/dev/null; done
+    version="$(beast -version 2>&1)"
+    printf '%s\n' "$version" | grep -F 'BEAST.app v2.7.8' >/dev/null
+    printf '%s\n' "$version" | grep -F 'BEAST.base v2.7.8' >/dev/null
+    beast -help 2>&1 | grep -F -- '-strictversions' >/dev/null
+    treeannotator -help 2>&1 | grep -F 'TreeAnnotator is a tool for summarising tree sets' >/dev/null
+    logcombiner -help 2>&1 | grep -F 'combines multiple (trace or tree) log files' >/dev/null
+    loganalyser -help 2>&1 | grep -F 'LogAnalyser' >/dev/null
+    applauncher -help 2>&1 | grep -F 'Run installed BEAST 2 package apps' >/dev/null
+    packagemanager -help 2>&1 | grep -F 'List available packages' >/dev/null
+    grep -Fx 'upstream_commit=a40b83d4076119321e465b62df556afcd33385ff' /usr/share/beast2-taffish/source.txt >/dev/null
+    grep -Fx 'package_release_version=2.7.8' /usr/share/beast2-taffish/source.txt >/dev/null
+    grep -Fx 'complete_bundle_version=2.7.7' /usr/share/beast2-taffish/source.txt >/dev/null
+    ! ldd /opt/beagle/libhmsbeagle-jni.so | grep -F 'not found'
+    beast -beagle_info 2>&1 | grep -F -- '--- BEAGLE RESOURCES ---' >/dev/null
+}
+
+core() {
+    tmp="/tmp/taf-beast2-core-$$"
+    trap 'rm -rf "$tmp"' 0 1 2 3
+    mkdir -p "$tmp"
+    sed 's/chainLength="100000"/chainLength="200"/' /opt/beast2/examples/bitflip.xml > "$tmp/bitflip.xml"
+    (cd "$tmp" && beast -overwrite -seed 123 -java bitflip.xml > run.log 2>&1)
+    test -s "$tmp/bitflip.log"
+    grep -F 'Sample' "$tmp/bitflip.log" >/dev/null
+    grep -F 'Start likelihood' "$tmp/run.log" >/dev/null
+    beast -validate -java "$tmp/bitflip.xml" > "$tmp/validate.log" 2>&1
+    grep -F 'Done!' "$tmp/validate.log" >/dev/null
+}
+
+tools() {
+    tmp="/tmp/taf-beast2-tools-$$"
+    trap 'rm -rf "$tmp"' 0 1 2 3
+    mkdir -p "$tmp"
+    printf '# BEAST 2.7.8\nSample\tposterior\n0\t-10.0\n10\t-9.0\n20\t-8.0\n30\t-7.0\n' > "$tmp/a.log"
+    cp "$tmp/a.log" "$tmp/b.log"
+    logcombiner -log "$tmp/a.log" -log "$tmp/b.log" -b 0 -o "$tmp/combined.log" > "$tmp/combine.out" 2>&1
+    test -s "$tmp/combined.log"
+    grep -F 'posterior' "$tmp/combined.log" >/dev/null
+    loganalyser -burnin 0 -quiet "$tmp/combined.log" > "$tmp/analysis.txt" 2>&1
+    grep -F 'posterior' "$tmp/analysis.txt" >/dev/null
+    applauncher -list > "$tmp/apps.txt" 2>&1
+    grep -F 'LogAnalyser' "$tmp/apps.txt" >/dev/null
+}
+
+packages() {
+    tmp="/tmp/taf-beast2-packages-$$"
+    trap 'rm -rf "$tmp"' 0 1 2 3
+    mkdir -p "$tmp/FakePackage/lib"
+    printf '%s\n' '<package name="FakePackage" version="1.0.0"/>' > "$tmp/FakePackage/version.xml"
+    BEAST_PACKAGE_PATH="$tmp" beast -version > "$tmp/version.log" 2>&1
+    grep -F 'BEAST.base v2.7.8' "$tmp/version.log" >/dev/null
+    status=0
+    beast2-package-manager -add SNAPP > "$tmp/no-mount.log" 2>&1 || status=$?
+    test "$status" -eq 2
+    grep -F '/package-install is not mounted' "$tmp/no-mount.log" >/dev/null
+}
+
+gui() {
+    tmp="/tmp/taf-beast2-gui-smoke-$$"
+    mkdir -p "$tmp"
+    pid=
+    trap 'test -z "$pid" || kill "$pid" 2>/dev/null || true; rm -rf "$tmp"' 0 1 2 3
+    printf '%s\n' \
+      '#NEXUS' \
+      'Begin data;' \
+      'Dimensions ntax=4 nchar=20;' \
+      'Format datatype=dna missing=? gap=-;' \
+      'Matrix' \
+      'alpha AACCGGTTAACCGGTTAACC' \
+      'beta AACCGGTTAACCGGTTAACA' \
+      'gamma AACCGGTTAACCGGTTAGCA' \
+      'delta AACCGGTTAACCGGTTGGCA' \
+      ';' \
+      'End;' \
+      > "$tmp/BEAST2 GUI smoke input.nex"
+    beast2-gui --app beauti --bind-address 127.0.0.1 --port 5817 --vnc-port 5917 --display :17 --geometry 1000x720 --startup-timeout 90 \
+      -- -nex "$tmp/BEAST2 GUI smoke input.nex" > "$tmp/session.log" 2>&1 &
+    pid=$!
+    i=0
+    until grep -F 'BEAST 2 beauti GUI is starting.' "$tmp/session.log" >/dev/null; do
+        kill -0 "$pid" 2>/dev/null || { cat "$tmp/session.log" >&2; exit 1; }
+        i=$((i + 1)); [ "$i" -lt 3 ] || { cat "$tmp/session.log" >&2; exit 1; }; sleep 1
+    done
+    grep -F 'http://127.0.0.1:5817/vnc.html?autoconnect=1&resize=scale' "$tmp/session.log" >/dev/null
+    grep -F 'ssh -N -L 5817:127.0.0.1:5817 user@server' "$tmp/session.log" >/dev/null
+    grep -F 'Press Ctrl-C to stop this GUI session.' "$tmp/session.log" >/dev/null
+    i=0
+    until curl -fsS http://127.0.0.1:5817/vnc.html >/dev/null 2>&1 && grep -F 'BEAST 2 beauti GUI is ready.' "$tmp/session.log" >/dev/null; do
+        kill -0 "$pid" 2>/dev/null || { cat "$tmp/session.log" >&2; exit 1; }
+        i=$((i + 1)); [ "$i" -lt 110 ] || { cat "$tmp/session.log" >&2; exit 1; }; sleep 1
+    done
+    runtime_log_dir="$(awk '/Internal session logs:/{getline; gsub(/^[[:space:]]+/, ""); print; exit}' "$tmp/session.log")"
+    test -d "$runtime_log_dir"
+    grep -F '1000x720; fit with 48px top safe area' "$tmp/session.log" >/dev/null
+    grep -E '^Main window: 980x638 at -?[0-9]+,-?[0-9]+ within 1000x720 \(fit\)\.$' "$tmp/session.log" >/dev/null
+    pgrep -x twm >/dev/null
+    ! grep -F 'unable to open fontset' "$runtime_log_dir/window-manager.log" >/dev/null
+    test -s "$runtime_log_dir/window-layout.log"
+    ps -ef | grep -F -- "-nex $tmp/BEAST2 GUI smoke input.nex" | grep -F 'BeautiLauncher' >/dev/null
+    window_id="$(DISPLAY=:17 xdotool search --onlyvisible --name 'BEAUti 2: Standard' | sed -n '1p')"
+    test -n "$window_id"
+    window_geometry="$(DISPLAY=:17 xdotool getwindowgeometry --shell "$window_id")"
+    window_width="$(printf '%s\n' "$window_geometry" | awk -F= '$1 == "WIDTH" { print $2 }')"
+    window_height="$(printf '%s\n' "$window_geometry" | awk -F= '$1 == "HEIGHT" { print $2 }')"
+    window_x="$(printf '%s\n' "$window_geometry" | awk -F= '$1 == "X" { print $2 }')"
+    window_y="$(printf '%s\n' "$window_geometry" | awk -F= '$1 == "Y" { print $2 }')"
+    test "$window_width" -eq 980
+    test "$window_height" -eq 638
+    test "$window_x" -ge 0
+    test "$window_x" -le 64
+    test "$window_y" -ge 40
+    test "$window_y" -le 120
+    test $((window_width * window_height)) -ge 576000
+    ! grep -F 'java.io.FileNotFoundException' "$runtime_log_dir/application.log" >/dev/null
+    ! grep -F 'beast.base.parser.NexusParser' "$runtime_log_dir/application.log" >/dev/null
+    DISPLAY=:17 xdotool windowfocus --sync "$window_id"
+    DISPLAY=:17 xdotool key --clearmodifiers ctrl+s
+    i=0
+    save_window_id=
+    while [ -z "$save_window_id" ]; do
+        save_window_id="$(DISPLAY=:17 xdotool search --onlyvisible --name 'Save Model As' 2>/dev/null | sed -n '1p' || true)"
+        i=$((i + 1)); [ "$i" -lt 15 ] || { cat "$runtime_log_dir/application.log" >&2; exit 1; }
+        [ -n "$save_window_id" ] || sleep 1
+    done
+    DISPLAY=:17 xdotool key --window "$save_window_id" --clearmodifiers Escape
+    kill -TERM "$pid"
+    status=0; wait "$pid" || status=$?; pid=
+    test "$status" -eq 143
+    grep -F 'Stopping BEAST 2 beauti GUI (TERM).' "$tmp/session.log" >/dev/null
+    test ! -S /tmp/.X11-unix/X17
+    ! pgrep -f 'beastfx.app.beauti.Beauti' >/dev/null
+}
+
+gui_interrupt() {
+    tmp="/tmp/taf-beast2-gui-interrupt-$$"
+    trap 'rm -rf "$tmp"' 0 1 2 3
+    mkdir -p "$tmp/bin"
+    printf '%s\n' '#!/bin/sh' 'sleep 30' 'exit 1' > "$tmp/bin/curl"
+    chmod 0755 "$tmp/bin/curl"
+    status=0
+    PATH="$tmp/bin:$PATH" timeout --preserve-status --signal=INT --kill-after=8 2 \
+      beast2-gui --app beauti --bind-address 127.0.0.1 --port 5818 --vnc-port 5918 --display :18 --geometry 1000x720 --startup-timeout 90 \
+      > "$tmp/session.log" 2>&1 || status=$?
+    test "$status" -eq 130
+    grep -F 'BEAST 2 beauti GUI is starting.' "$tmp/session.log" >/dev/null
+    ! grep -F 'BEAST 2 beauti GUI is ready.' "$tmp/session.log" >/dev/null
+    grep -F 'Stopping BEAST 2 beauti GUI (Ctrl-C).' "$tmp/session.log" >/dev/null
+    test ! -S /tmp/.X11-unix/X18
+    ! pgrep -f 'beastfx.app.beauti.Beauti' >/dev/null
+}
+
+runner_gui() {
+    tmp="/tmp/taf-beast2-runner-gui-$$"
+    mkdir -p "$tmp"
+    pid=
+    trap 'test -z "$pid" || kill "$pid" 2>/dev/null || true; rm -rf "$tmp"' 0 1 2 3
+    beast2-gui --app beast --bind-address 127.0.0.1 --port 5819 --vnc-port 5919 --display :19 --geometry 1000x720 --startup-timeout 90 \
+      > "$tmp/session.log" 2>&1 &
+    pid=$!
+    i=0
+    until curl -fsS http://127.0.0.1:5819/vnc.html >/dev/null 2>&1 && grep -F 'BEAST 2 beast GUI is ready.' "$tmp/session.log" >/dev/null; do
+        kill -0 "$pid" 2>/dev/null || { cat "$tmp/session.log" >&2; exit 1; }
+        i=$((i + 1)); [ "$i" -lt 110 ] || { cat "$tmp/session.log" >&2; exit 1; }; sleep 1
+    done
+    grep -F 'BEAST 2 beast GUI is starting.' "$tmp/session.log" >/dev/null
+    ps -ef | grep -F 'beast.pkgmgmt.launcher.BeastLauncher' | grep -v grep >/dev/null
+    DISPLAY=:19 xdotool search --onlyvisible --name '.*' >/dev/null
+    kill -TERM "$pid"
+    status=0; wait "$pid" || status=$?; pid=
+    test "$status" -eq 143
+    grep -F 'Stopping BEAST 2 beast GUI (TERM).' "$tmp/session.log" >/dev/null
+    test ! -S /tmp/.X11-unix/X19
+    ! pgrep -f 'beast.pkgmgmt.launcher.BeastLauncher' >/dev/null
+}
+
+errors() {
+    tmp="/tmp/taf-beast2-errors-$$"
+    trap 'rm -rf "$tmp"' 0 1 2 3
+    mkdir -p "$tmp"
+    status=0; beast2-gui --app invalid > "$tmp/app.log" 2>&1 || status=$?; test "$status" -eq 2; grep -F 'unsupported --app' "$tmp/app.log" >/dev/null
+    status=0; beast2-gui --geometry invalid > "$tmp/geometry.log" 2>&1 || status=$?; test "$status" -eq 2; grep -F 'must look like 1440x900' "$tmp/geometry.log" >/dev/null
+    status=0; beast2-gui --port 65536 > "$tmp/port.log" 2>&1 || status=$?; test "$status" -eq 2; grep -F 'must be at most 65535' "$tmp/port.log" >/dev/null
+    status=0; beast2-gui --window-top-offset -1 > "$tmp/top-offset.log" 2>&1 || status=$?; test "$status" -eq 2; grep -F 'must be a non-negative integer' "$tmp/top-offset.log" >/dev/null
+    status=0; beast2-gui --geometry 320x240 > "$tmp/small-geometry.log" 2>&1 || status=$?; test "$status" -eq 2; grep -F 'too small for the fitted window' "$tmp/small-geometry.log" >/dev/null
+}
+
+wm_startup_failure() {
+    tmp="/tmp/taf-beast2-wm-startup-failure-$$"
+    pid=
+    trap 'test -z "$pid" || kill "$pid" 2>/dev/null || true; rm -rf "$tmp"' 0 1 2 3
+    mkdir -p "$tmp/bin"
+    printf '%s\n' '#!/bin/sh' 'echo "injected twm startup failure" >&2' 'exit 42' > "$tmp/bin/twm"
+    chmod 0755 "$tmp/bin/twm"
+    PATH="$tmp/bin:$PATH" beast2-gui --app beauti --bind-address 127.0.0.1 \
+      --port 5820 --vnc-port 5920 --display :20 --geometry 1000x720 --startup-timeout 30 \
+      > "$tmp/session.log" 2>&1 &
+    pid=$!
+    status=0; wait "$pid" || status=$?; pid=
+    test "$status" -eq 1
+    grep -F 'BEAST 2 beauti GUI is starting.' "$tmp/session.log" >/dev/null
+    ! grep -F 'BEAST 2 beauti GUI is ready.' "$tmp/session.log" >/dev/null
+    grep -F 'window-manager exited before readiness' "$tmp/session.log" >/dev/null
+    grep -F 'injected twm startup failure' "$tmp/session.log" >/dev/null
+    test ! -S /tmp/.X11-unix/X20
+    ! pgrep -f 'beastfx.app.beauti.Beauti' >/dev/null
+}
+
+wm_runtime_failure() {
+    tmp="/tmp/taf-beast2-wm-runtime-failure-$$"
+    pid=
+    trap 'test -z "$pid" || kill "$pid" 2>/dev/null || true; rm -rf "$tmp"' 0 1 2 3
+    mkdir -p "$tmp"
+    beast2-gui --app beauti --bind-address 127.0.0.1 \
+      --port 5821 --vnc-port 5921 --display :21 --geometry 1000x720 --startup-timeout 90 \
+      > "$tmp/session.log" 2>&1 &
+    pid=$!
+    i=0
+    until grep -F 'BEAST 2 beauti GUI is ready.' "$tmp/session.log" >/dev/null; do
+        kill -0 "$pid" 2>/dev/null || { cat "$tmp/session.log" >&2; exit 1; }
+        i=$((i + 1)); [ "$i" -lt 110 ] || { cat "$tmp/session.log" >&2; exit 1; }; sleep 1
+    done
+    runtime_log_dir="$(awk '/Internal session logs:/{getline; gsub(/^[[:space:]]+/, ""); print; exit}' "$tmp/session.log")"
+    test -d "$runtime_log_dir"
+    ! grep -F 'unable to open fontset' "$runtime_log_dir/window-manager.log" >/dev/null
+    wm_pid="$(pgrep -x twm | sed -n '1p')"
+    test -n "$wm_pid"
+    kill -KILL "$wm_pid"
+    status=0; wait "$pid" || status=$?; pid=
+    test "$status" -eq 1
+    grep -F 'window-manager exited after readiness' "$tmp/session.log" >/dev/null
+    test ! -S /tmp/.X11-unix/X21
+    ! pgrep -f 'beastfx.app.beauti.Beauti' >/dev/null
+    ! pgrep -x twm >/dev/null
+}
+
+case "$mode" in
+    buildtime) buildtime ;;
+    identity) identity ;;
+    core) core ;;
+    tools) tools ;;
+    packages) packages ;;
+    beauti-data-term) gui ;;
+    runner-ready-term) runner_gui ;;
+    startup-interrupt) gui_interrupt ;;
+    errors) errors ;;
+    wm-startup-failure) wm_startup_failure ;;
+    wm-runtime-failure) wm_runtime_failure ;;
+    *) echo 'usage: beast2-smoke {buildtime|identity|core|tools|packages|beauti-data-term|runner-ready-term|startup-interrupt|errors|wm-startup-failure|wm-runtime-failure}' >&2; exit 2 ;;
+esac

@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+beast_home=/opt/beast2
+java="$beast_home/jre/bin/java"
+command_name="${0##*/}"
+uid="$(id -u)"
+user_package_dir="${BEAST2_USER_PACKAGE_DIR:-/tmp/beast2-user-packages-$uid}"
+
+mkdir -p "$user_package_dir"
+if [ "${BEAST2_ALLOW_UPDATE_CHECK:-0}" != 1 ]; then
+    properties="$user_package_dir/beauti.properties"
+    if [ ! -e "$properties" ]; then
+        printf '%s\n' 'package.update.status=DO_NOT_CHECK' > "$properties"
+    fi
+fi
+
+export BEAST="$beast_home"
+export JAVA_HOME="$beast_home/jre"
+export LD_LIBRARY_PATH="/opt/beagle${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+case "$command_name" in
+    beast) launcher=beast.pkgmgmt.launcher.BeastLauncher ;;
+    beauti) launcher=beast.pkgmgmt.launcher.BeautiLauncher; set -- -capture "$@" ;;
+    treeannotator) launcher=beast.pkgmgmt.launcher.TreeAnnotatorLauncher ;;
+    logcombiner) launcher=beast.pkgmgmt.launcher.LogCombinerLauncher ;;
+    loganalyser) launcher=beast.pkgmgmt.launcher.AppLauncherLauncher; set -- beastfx.app.tools.LogAnalyser "$@" ;;
+    applauncher) launcher=beast.pkgmgmt.launcher.AppLauncherLauncher ;;
+    packagemanager) launcher=beast.pkgmgmt.PackageManager ;;
+    densitree)
+        exec "$java" -Djava.library.path="$LD_LIBRARY_PATH" -Duser.language=en \
+          -cp "$beast_home/lib/DensiTree.jar" viz.DensiTree "$@"
+        ;;
+    *) echo "beast2-launch: unsupported command name: $command_name" >&2; exit 127 ;;
+esac
+
+exec "$java" \
+  -Dlauncher.wait.for.exit=true \
+  -Dbeast.user.package.dir="$user_package_dir" \
+  -Dbeast.system.package.dir=/beast-packages \
+  -Djava.library.path="$LD_LIBRARY_PATH" \
+  -Duser.language=en \
+  -cp "$beast_home/lib/launcher.jar" "$launcher" "$@"

@@ -1,0 +1,6 @@
+{
+  "artifact": "taf-beast2-v2.7.8-r1",
+  "schema": "taffish.build/v1",
+  "source_sha256": "c9a7d307d4a6a36aaa8d737cdecc301aca62a341b201c485bc0e1269c2f5b456",
+  "wrapper_sha256": "1484ac5aab7baf1aa62ab74a5e9c42bc68c69a709818fa14af2a87f442723a71"
+}
