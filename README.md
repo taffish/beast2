@@ -8,6 +8,17 @@ BEAST 2 uses Bayesian inference to estimate rooted phylogenetic trees with branc
 
 **[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Graphical Interface](#graphical-interface) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
+## What's Included
+
+**BEAST 2.7.8** includes CPU BEAGLE support. Select a program after the TAFFISH launcher.
+
+- **Analysis and setup** use `beast` and `beauti`. Calling the launcher alone requests the BEAST desktop.
+- **Trees and traces** can be processed with `treeannotator`, `logcombiner` and `loganalyser`. `densitree` displays tree samples.
+- **Extensions** use `applauncher` and `packagemanager`. The `beast2-package-manager` helper downloads optional packages into persistent storage. Listing packages with `-list` also uses the network. Adding or removing packages requires writable `/package-install` storage. The `-del` option deletes persistent packages.
+- **Browser access** is available through `beast2-gui`. Select an application with `--app` and keep the session on localhost.
+
+Tracer and FigTree are separate tools. The `-overwrite` option replaces existing logs.
+
 ## Installation
 
 New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
