@@ -2,9 +2,14 @@
 
 BEAST 2 uses Bayesian inference to estimate rooted phylogenetic trees with branches measured in time.
 
-> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
+BEAST 2 is developed by the [BEAST 2 project](https://www.beast2.org/). [TAFFISH](https://taffish.com) maintains this package and its container images.
 
-**TAFFISH Tool** · `beast2` · `2.7.8-r1` · [Upstream](https://www.beast2.org/) · [TAFFISH Hub](https://taffish.github.io/en/apps/beast2/2.7.8-r1/)
+> If you find TAFFISH useful in your research, please [cite our paper](https://doi.org/10.1093/bioinformatics/btag825).
+
+**TAFFISH Tool** · `beast2` · `2.7.8-r1`
+
+📖 **Usage guide** — Explore commands and parameters on [TAFFISH Hub](https://taffish.github.io/en/apps/beast2/2.7.8-r1/).\
+📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/beast2) and [GHCR](https://github.com/taffish/beast2/pkgs/container/beast2).
 
 **[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Graphical Interface](#graphical-interface) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
