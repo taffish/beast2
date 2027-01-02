@@ -8,7 +8,7 @@ BEAST 2 is developed by the [BEAST 2 project](https://www.beast2.org/). [TAFFISH
 
 **TAFFISH Tool** · `beast2` · `2.7.8-r1`
 
-📖 **Usage guide** — Explore commands and parameters on [TAFFISH Hub](https://taffish.github.io/en/apps/beast2/2.7.8-r1/).\
+📖 **Usage guide** — See how to install and use this version on [TAFFISH Hub](https://taffish.github.io/en/apps/beast2/2.7.8-r1/).\
 📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/beast2) and [GHCR](https://github.com/taffish/beast2/pkgs/container/beast2).
 
 **[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Graphical Interface](#graphical-interface) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
